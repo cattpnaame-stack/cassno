@@ -1,0 +1,54 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -q ./*.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android scaffold
+        working-directory: casino_sim
+        run: |
+          flutter create --platforms=android --org com.local.casino --project-name casino_sim --no-pub _scaffold
+          rm -rf android
+          cp -r _scaffold/android ./android
+          rm -rf _scaffold
+
+      - name: Patch Android
+        working-directory: casino_sim
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="Royal Chips"/' android/app/src/main/AndroidManifest.xml
+          for f in $(find android/app/src/main/res -name styles.xml); do
+            sed -i 's#</style>#    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>\n    </style>#' "$f"
+          done
+
+      - name: Pub get
+        working-directory: casino_sim
+        run: flutter pub get
+
+      - name: Build APK
+        working-directory: casino_sim
+        run: flutter build apk --release --target-platform android-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: casino_sim/build/app/outputs/flutter-apk/app-release.apk
